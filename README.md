@@ -2,7 +2,7 @@
 
 Scrape [Google's Ads Transparency Center](https://adstransparency.google.com) for any advertiser. Search by website domain, brand name or advertiser ID and get every ad creative as structured JSON: headline, description, images, video links, display URL, sitelinks, format, first/last shown dates and region.
 
-Pure HTTP against the same anonymous JSON endpoints the Transparency Center web app uses. **No browser, no proxy, no captcha solving** - fast and cheap.
+Pure HTTP against the same anonymous JSON endpoints the Transparency Center web app uses. **No browser, no proxy, no captcha solving** - fast, cheap and reliable.
 
 ## Input
 
@@ -13,7 +13,6 @@ Pure HTTP against the same anonymous JSON endpoints the Transparency Center web 
 | `adFormat` | select | `all` | `all` / `text` / `image` / `video` |
 | `maxResults` | integer | `200` | Max creatives to return (1-10,000). 40 per page |
 | `allAdvertisers` | boolean | `false` | When searching by brand name, scrape every matching advertiser instead of just the largest |
-| `useProxy` | boolean | `false` | Route through Apify's datacenter proxy pool. Turn on if runs get rate-limited |
 
 ### Example input
 

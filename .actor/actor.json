@@ -66,14 +66,6 @@
         "default": false,
         "groupCaption": "Advanced"
       },
-      "useProxy": {
-        "title": "Use Apify Proxy",
-        "type": "boolean",
-        "description": "Route requests through Apify's datacenter proxy pool (random egress IP per run). Off by default - direct connection is faster and free. Turn on if runs get rate-limited by Google.",
-        "editor": "checkbox",
-        "default": false,
-        "groupCaption": "Advanced"
-      },
       "debugRaw": {
         "title": "Debug: include raw API response",
         "type": "boolean",

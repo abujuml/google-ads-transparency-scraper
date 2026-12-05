@@ -9,7 +9,7 @@ import asyncio
 import base64
 import gzip
 import json
-import os
+
 import re
 import time
 import urllib.parse
@@ -50,15 +50,11 @@ HEADERS = {
 # RPC transport
 # --------------------------------------------------------------------------- #
 def _detect_sorry(resp) -> bool:
-    """Google rate-limits with a 302 to /sorry/ or a 429 captcha page."""
+    """Google rate-limits with a 429 or a redirect to /sorry/ (requests follows it, so it
+    arrives as a 200 whose final URL is the captcha page)."""
     if resp.status_code == 429:
         return True
-    if resp.status_code in (301, 302, 303, 307, 308):
-        loc = resp.headers.get("Location", "")
-        return "/sorry/" in loc or "google.com/sorry" in loc
-    if resp.status_code == 200:
-        return "/sorry/" in resp.url
-    return False
+    return resp.status_code in (200, 301, 302, 303, 307, 308) and "/sorry/" in str(getattr(resp, "url", ""))
 
 
 def rpc(session: requests.Session, method: str, payload: dict) -> dict:
@@ -83,19 +79,10 @@ def rpc(session: requests.Session, method: str, payload: dict) -> dict:
     raise RuntimeError(f"Google returned a non-JSON response for {method} ({last}). Likely rate-limited; retry later.")
 
 
-def make_session(use_proxy: bool) -> requests.Session:
-    """Direct connection by default. On the Apify platform, optionally route through
-    Apify's datacenter proxy pool so each run gets a different egress IP."""
-    s = requests.Session()
-    if use_proxy:
-        try:
-            password = os.environ.get("APIFY_PROXY_PASSWORD")
-            if password:
-                s.proxies = {"http": f"http://auto:{password}@proxy.apify.com:8000", "https": f"http://auto:{password}@proxy.apify.com:8000"}
-                Actor.log.info("Routing via Apify datacenter proxy pool")
-        except Exception as e:  # noqa: BLE001
-            Actor.log.warning(f"Proxy setup failed, using direct: {e}")
-    return s
+def make_session() -> requests.Session:
+    """Plain direct connection. The Transparency Center RPCs are anonymous and open;
+    no browser, cookies or proxy needed."""
+    return requests.Session()
 
 
 def resolve_advertisers(session: requests.Session, query: str, region: int | None) -> list[dict]:
@@ -120,6 +107,18 @@ def resolve_advertisers(session: requests.Session, query: str, region: int | Non
 
 # --------------------------------------------------------------------------- #
 # Creative content decoding
+#
+# content.js preview URLs carry the whole ad in an `overlay=` (or `assets=`) param:
+#   base64url -> gzip -> protobuf. The schema (reverse-engineered from live data):
+#     top-level:  repeated field 9  { 1: key ("headline"/"description"/"visurl"/"additionalSearchAdData"),
+#                                      2: { 1: value | nested } }
+#     additionalSearchAdData.2.4:
+#        4   repeated  sitelink        { 1: label }
+#        31  repeated  store address   { 1: { 1: street, 2: city, 27: "0x..:0x.." place id } }
+#        108 promotion                 { 1: label, 2: "Up to", 3: percent*1e6, 9: "Black Friday",
+#                                        11: lang, 13/14: {1:y,2:m,3:d} start/end }
+#        125 merchant ratings          { 1: { 3: ratings url, 5: domain, 20: count, 22/23: score... } }
+#        131 brand / logo images       (nested message with embedded URLs)
 # --------------------------------------------------------------------------- #
 def _decode_blob(param: str) -> bytes:
     """overlay= / assets= params are '=' + base64url(gzip(protobuf))."""
@@ -142,10 +141,10 @@ def _pb_read(buf: bytes, i: int):
         shift += 7
 
 
-def _pb_strings(buf: bytes) -> list[str]:
-    """Walk protobuf wire format and return every length-delimited string, in order,
-    recursing into nested messages (heuristic: try to parse as message, fall back to string)."""
-    out: list[str] = []
+def _pb_parse(buf: bytes) -> dict[int, list]:
+    """Parse one protobuf message into {field_number: [values...]}. Length-delimited values are
+    returned as bytes; the caller decides whether they're strings or nested messages."""
+    out: dict[int, list] = {}
     i = 0
     n = len(buf)
     while i < n:
@@ -154,57 +153,159 @@ def _pb_strings(buf: bytes) -> list[str]:
         except IndexError:
             break
         wire = tag & 7
-        if wire == 0:  # varint
-            try:
-                _, i = _pb_read(buf, i)
-            except IndexError:
-                break
-        elif wire == 2:  # length-delimited
-            try:
+        field = tag >> 3
+        try:
+            if wire == 0:
+                val, i = _pb_read(buf, i)
+                out.setdefault(field, []).append(val)
+            elif wire == 2:
                 ln, i = _pb_read(buf, i)
-            except IndexError:
-                break
-            if i + ln > n:
-                break
-            chunk = buf[i:i + ln]
-            i += ln
-            if ln == 0:
-                continue
-            # heuristic: printable → string; else recurse as nested message
-            if all(0x20 <= c < 0x7F or c in (0x09, 0x0A, 0x0D) for c in chunk):
-                out.append(chunk.decode("utf-8", "replace"))
+                if i + ln > n:
+                    break
+                out.setdefault(field, []).append(buf[i:i + ln])
+                i += ln
+            elif wire == 5:
+                out.setdefault(field, []).append(buf[i:i + 4])
+                i += 4
+            elif wire == 1:
+                out.setdefault(field, []).append(buf[i:i + 8])
+                i += 8
             else:
-                out.extend(_pb_strings(chunk))
-        elif wire == 5:
-            i += 4
-        elif wire == 1:
-            i += 8
-        else:
-            break  # unknown wire type; bail
+                break
+        except IndexError:
+            break
     return out
 
 
-def _decode_overlay(param: str) -> list[str]:
-    return _pb_strings(_decode_blob(param))
+def _is_text(b: bytes) -> bool:
+    return len(b) > 0 and all(0x20 <= c < 0x7F or c in (0x09, 0x0A, 0x0D) for c in b)
 
 
-# protobuf-adjacent keys whose NEXT string is the value
-_OVERLAY_KEYS = {
-    "headline": "headline",
-    "description": "description",
-    "visurl": "visibleUrl",
-}
+def _str(v) -> str | None:
+    if isinstance(v, bytes) and _is_text(v):
+        return v.decode("utf-8", "replace")
+    return None
 
 
-def _is_sitelink(s: str) -> bool:
-    """Sitelink labels: 3-35 chars, starts with a letter, no URL / newline / brand-mark cruft."""
-    if not (3 <= len(s) <= 35):
-        return False
-    if s.startswith(("http", "=", "\n")) or "\n" in s or _OVERLAY_KEYS.get(s):
-        return False
-    if s.upper() == s or not re.match(r"^[A-Z0-9]", s):  # ALL-CAPS fragments like 'XXX' aren't labels
-        return False
-    return True
+def _msg(v) -> dict[int, list] | None:
+    if isinstance(v, bytes) and not _is_text(v):
+        try:
+            return _pb_parse(v)
+        except Exception:  # noqa: BLE001
+            return None
+    return None
+
+
+_IMG_URL_RE = re.compile(rb"https?://[^\s\"'\x00-\x1f]+?(?:googleusercontent\.com|gstatic\.com|simgad)[^\s\"'\x00-\x1f]*")
+
+
+def _collect_urls(node, acc: list[str]) -> None:
+    """DFS for any embedded string that looks like a Google-hosted image URL.
+    Nested messages may concatenate a length prefix + URL, so we regex over raw bytes."""
+    if isinstance(node, dict):
+        for vals in node.values():
+            for v in vals:
+                _collect_urls(v, acc)
+    elif isinstance(node, bytes):
+        if b"http" in node:
+            for m in _IMG_URL_RE.finditer(node):
+                acc.append(m.group(0).decode("utf-8", "replace"))
+
+
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+def _ymd(node: dict[int, list] | None) -> str | None:
+    if not node:
+        return None
+    y = node.get(1, [None])[0]
+    m = node.get(2, [None])[0]
+    d = node.get(3, [None])[0]
+    if isinstance(y, int) and isinstance(m, int) and isinstance(d, int):
+        return f"{y:04d}-{m:02d}-{d:02d}"
+    return None
+
+
+def decode_overlay(param: str) -> dict:
+    """Structurally decode the overlay protobuf into ad copy + assets."""
+    root = _pb_parse(_decode_blob(param))
+    out: dict = {}
+    entries = []  # (key, nested-message)
+    for raw in root.get(9, []):
+        m = _msg(raw)
+        if not m:
+            continue
+        key = _str(m.get(1, [b""])[0])
+        entries.append((key, m))
+    for key, m in entries:
+        if key in ("headline", "description", "visurl"):
+            # value is nested: field 2 { 1: "text" }; strip any leading protobuf length-prefix byte
+            nested = _msg(m.get(2, [b""])[0])
+            val = _str(nested.get(1, [b""])[0]) if nested else _str(m.get(2, [b""])[0])
+            if val:
+                val = re.sub(r"^[\x00-\x1f]+[0-9]?", "", val).strip()
+            if val:
+                out[{"headline": "headline", "description": "description", "visurl": "visibleUrl"}[key]] = val
+        elif key == "additionalSearchAdData":
+            data = _msg(m.get(2, [b""])[0])
+            if not data:
+                continue
+            inner = _msg(data.get(4, [b""])[0]) if data.get(4) else None
+            if not inner:
+                continue
+            # sitelinks: repeated field 4 { 1: label }
+            links = []
+            for raw_link in inner.get(4, []):
+                lm = _msg(raw_link)
+                label = _str(lm.get(1, [b""])[0]) if lm and lm.get(1) else _str(raw_link)
+                if label and label.strip():
+                    links.append(label.strip())
+            if links:
+                out["sitelinks"] = links
+            # store addresses: repeated field 31 { 1: { 1: street, 2: city, 27: place id } }
+            addresses = []
+            for raw_addr in inner.get(31, []):
+                a = _msg(raw_addr)
+                a = _msg(a.get(1, [b""])[0]) if a and a.get(1) else a
+                street = _str(a.get(1, [b""])[0]) if a and a.get(1) else None
+                city = _str(a.get(2, [b""])[0]) if a and a.get(2) else None
+                if street or city:
+                    addresses.append(", ".join(x for x in (street, city) if x))
+            if addresses:
+                out["storeAddresses"] = addresses
+            # promotion: field 108 { 1: label, 2: "Up to", 3: percent*1e6, 9: "Black Friday", 13/14: dates }
+            if inner.get(108):
+                promo = _msg(inner[108][0])
+                if promo:
+                    label = _str(promo.get(1, [b""])[0])
+                    up_to = _str(promo.get(2, [b""])[0])
+                    percent = promo.get(3, [0])[0]
+                    event = _str(promo.get(9, [b""])[0])
+                    parts = [x for x in (label, up_to, f"{percent / 1e6:.0f}%" if isinstance(percent, int) and percent else None, event) if x]
+                    if parts:
+                        out["promotion"] = " ".join(parts)
+                    start, end = _ymd(_msg(promo.get(13, [b""])[0])), _ymd(_msg(promo.get(14, [b""])[0]))
+                    if start or end:
+                        out["promotionDates"] = {"start": start, "end": end}
+            # merchant rating: field 125 { 1: { 3: ratings url, 5: domain, 20: review count, 22: rating*10 } }
+            if inner.get(125):
+                mr = _msg(inner[125][0])
+                mr = _msg(mr.get(1, [b""])[0]) if mr and mr.get(1) else None
+                if mr:
+                    count = mr.get(20, [None])[0]
+                    score = mr.get(22, [None])[0]
+                    out["merchantRating"] = {
+                        "domain": _str(mr.get(5, [b""])[0]),
+                        "rating": (score / 10) if isinstance(score, int) else None,
+                        "reviewCount": count if isinstance(count, int) else None,
+                        "url": _str(mr.get(3, [b""])[0]),
+                    }
+    # images: DFS for googleusercontent/gstatic/simgad URLs anywhere in the tree
+    urls: list[str] = []
+    _collect_urls(root, urls)
+    if urls:
+        out["images"] = list(dict.fromkeys(urls))
+    return out
 
 
 def parse_content_js_url(url: str) -> dict:
@@ -214,64 +315,24 @@ def parse_content_js_url(url: str) -> dict:
         "creativeIdNumeric": qs.get("creativeId", [None])[0],
         "adGroupId": qs.get("adGroupId", [None])[0],
         "accountId": qs.get("obfuscatedCustomerId", [None])[0],
-        "previewUrl": url,
     }
-    strings: list[str] = []
+    decoded_any = False
     for key in ("overlay", "assets"):
         param = qs.get(key, [None])[0]
         if not param:
             continue
         try:
-            strings = _decode_overlay(param)
-            if strings:
-                break
+            decoded = decode_overlay(param)
         except Exception as e:  # noqa: BLE001
             out["decodeError"] = f"{key}: {str(e)[:100]}"
-    if not strings:
-        # strip the heavy fields — nothing decoded, no reason to ship the URL
-        out.pop("previewUrl", None)
-        return out
-    # pair known keys with following string (strip any protobuf length-prefix bytes: "\n0", "\x0al", etc.)
-    def clean(s: str) -> str:
-        return re.sub(r"^[\x00-\x1f]+[0-9A-Za-z]?", "", s).strip()
-
-    for i, s in enumerate(strings):
-        key = _OVERLAY_KEYS.get(s)
-        if key and i + 1 < len(strings) and not _OVERLAY_KEYS.get(strings[i + 1]):
-            out[key] = clean(strings[i + 1])
-    # "additionalSearchAdData" block: business name, then optional store addresses (local ads),
-    # then callouts / sitelinks
-    if "additionalSearchAdData" in strings:
-        idx = strings.index("additionalSearchAdData")
-        tail = [clean(x) for x in strings[idx + 1:]]
-        # local ads carry "Street" / "Town" / "0x...:0x..." triples; the business name sits just before
-        addresses = []
-        for j in range(len(tail) - 2):
-            if tail[j + 2].startswith("0x") and not tail[j].startswith("http"):
-                addresses.append(f"{tail[j]}, {tail[j + 1]}")
-        if addresses:
-            out["storeAddresses"] = addresses
-        # sitelinks: link-like labels (skip address parts and the 0x IDs)
-        skip = set()
-        for j in range(len(tail) - 2):
-            if tail[j + 2].startswith("0x"):
-                skip.update(tail[j:j + 3])
-        links = [x for x in tail if _is_sitelink(x) and x not in skip]
-        if links:
-            out["sitelinks"] = links
-    # images / logos — nested-message strings may carry a 1-2 byte length prefix before the URL
-    images = []
-    for s in strings:
-        m = re.search(r"https?://[^\s\"']+?(?:googleusercontent|gstatic)[^\s\"']*", s)
-        if m:
-            images.append(m.group(0))
-    if images:
-        out["images"] = list(dict.fromkeys(images))
-    # anything after the images block that looks like a display/destination URL
-    for s in strings:
-        if s.startswith("http") and "google.com/shopping/ratings" not in s and "googleusercontent" not in s and "gstatic" not in s:
-            out.setdefault("destinationUrl", s)
+            continue
+        if decoded:
+            out.update(decoded)
+            decoded_any = True
             break
+    if not decoded_any and "decodeError" not in out:
+        # assets-only (image ads): nothing text-like inside, but not an error
+        pass
     return out
 
 
@@ -378,9 +439,8 @@ async def main() -> None:
         max_results = max(1, min(max_results, 10000))
         debug_raw = bool(inp.get("debugRaw", False))
         resolve_all = bool(inp.get("allAdvertisers", False))
-        use_proxy = bool(inp.get("useProxy", False))
 
-        session = make_session(use_proxy)
+        session = make_session()
 
         # 1) Resolve advertiser(s)
         #    - Transparency Center URL or bare AR... ID  -> use directly

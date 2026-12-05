@@ -12,7 +12,7 @@ from src.main import (  # noqa: E402
     parse_creative,
     parse_content_js_url,
     parse_html_snippet,
-    _decode_overlay,
+    decode_overlay,
 )
 
 HERE = os.path.dirname(__file__)
@@ -89,18 +89,20 @@ def test_transparency_url_built():
 
 
 def test_live_fixture_local_ads_and_videos():
-    """Against the 80-row live capture: local ads expose store addresses, video ads expose CTA/URLs."""
-    path = os.path.join(HERE, "live_nike_gb_80.json")
+    """Against a raw 40-row page captured from the live API: local ads expose store addresses,
+    text ads expose clean headlines/descriptions/sitelinks."""
+    path = os.path.join(HERE, "fixture_nike_gb_raw40.json")
     if not os.path.exists(path):
-        print("live fixture not present; skipping")
+        print("raw fixture not present; skipping")
         return
-    with open(path) as f:
-        rows = [parse_creative(it, "GB") for it in json.load(f)]
-    assert len(rows) == 80
+    page = load("fixture_nike_gb_raw40.json")
+    rows = [parse_creative(it, "GB") for it in page["1"]]
+    assert len(rows) == 40
+    assert sum(1 for r in rows if r.get("headline")) >= 4
     assert any(r.get("storeAddresses") for r in rows), "no store addresses extracted"
     assert any(r.get("sitelinks") for r in rows), "no sitelinks extracted"
-    # every decoded headline should be clean (no protobuf length prefix)
     assert all(not r["headline"].startswith("\n") for r in rows if r.get("headline"))
+    assert all("previewUrl" not in r and "imageHtml" not in r for r in rows)
 
 
 if __name__ == "__main__":
