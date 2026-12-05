@@ -1,0 +1,13 @@
+{
+  "name": "google-ads-transparency-scraper",
+  "version": "0.1",
+  "description": "Google Ads Transparency Scraper - ad library & creatives via pure HTTP",
+  "author": "sync",
+  "license": "UNLICENSED",
+  "main": "src/main.py",
+  "scripts": {
+    "start": "python3 -m src",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {}
+}

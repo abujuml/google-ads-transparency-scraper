@@ -1,0 +1,51 @@
+{
+  "1": [
+    {
+      "1": "AR18378488041124659201",
+      "2": "CR02768161655551426561",
+      "3": {"1": {"4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&obfuscatedCustomerId=6919916581&creativeId=774859712837&uiFeatures=12,54&adGroupId=186394825900&versionId=22&assets=%3DH4sIAAAAAAAAAONS5OLkuNT37F0DpwAjFyfHVQRz56F7-7dxCTBLsXOcm9D-7j-I8WH2oTdnmKTYOea-23ftOY8UO8frO_-vLmUEABNSiU9HAAAA&allowedVariations=39&sig=ACiVB_yax3fsI3irrNsCjVHFgmUwlOG5pA&htmlParentId=fletch-render-14450353147089223200&responseCallback=fletchCallback14450353147089223200"}},
+      "4": 1,
+      "6": {"1": "1758287214", "2": 35245000},
+      "7": {"1": "1796467356", "2": 515253000},
+      "12": "Nike Retail BV",
+      "13": 443,
+      "14": "nike.com"
+    },
+    {
+      "1": "AR18378488041124659201",
+      "2": "CR10832993683381420033",
+      "3": {"1": {"4": "https://displayads-formats.googleusercontent.com/ads/preview/content.js?client=ads-integrity-transparency&obfuscatedCustomerId=6919916581&creativeId=774771964210&uiFeatures=12,54&adGroupId=185313269269&versionId=23&overlay=%3DH4sIAAAAAAAAAN2TTWwbRRTHs3Y_rCmkywqFTSPQyAoOqhx_JHFCI0WN7aQmJtip7Xw4l2q8-7w79e6MPbP2JuESGqGCBFKPBS4FiRNC4oKEQEUIBOKCBAdEj73QA-KAxJUKtE7SRsgSdy5z-P_f-73_PM0Ux1HEBmI6lIGmo5GaDbjcbFKDEgeXaAtwlXpQ_CiEzpkgDUHbHuVMey-EbodyYHAXcJbhFYMznOOejcsMxwIAzvOu8PAm9WwcMPuoHJEt8BrEcXCeOw4YASuBa4Iw2eTCxXXeFbhAXMAxvAQO7YE41HIgPbwGIqgizIBD8L-gCZx3qNHCsWN6Aq-RXewHpWtkd404CVzbbYOcx5UuY5RZcXyF835vPEhBAw3HcGHXjZ_gxnENGKMyjuvcInFc4E4zjqst4kGDE2H2QdU2F570gYhE8Xl0pkdlVzjaGBpltAUJg7vJx8Bk1eYgi19F0AgxTRpsgThVIMKws-YS8Yj2YST6QSQ6jJ4ogY8r4ACRIKM6GllnDjdahzdf3jGcrqQ9kFENqVWbt3HW61vBvEdakQuTMLzabZHoU-j8YR0VR_rjVipwtU33aAuiTyNtk7vAJuSJNURVNHysHi7k67Nfhi58EYqE9E_feT8RDR_8Fb54GoW3trbSQ0NDi6-62uKLD-7kFn_94e1M8dkg2DxeZhZlAAJM3OQCZz3bAQ9k5VRgb_fPBkOO7XltOZ9MOvZ0wuLccqArQRicecC8_jor7dVueb3SK8udXkbyGXPl2oa5V6OZ2a7s-AX7qu2WX-qwSir1Shlco9Rb7phWgxLLnEwX-cwUnRa5yYxY71jXd5H_3_O2M-mdRrUie83cHN9uzuWvL10qZVfKvC6hnt-ol_LWXKpR59dWajZY6cmCv7NR21nd24CXl8weafpwpWCsu_6yteCnU1Mzk3YmlfrtrESdJ9_MvrWojl5YPQ7h-_5RiP5kafN2mzIrKYhHmSWTxDB4l3lJFzxBDXm5s3D8yGLGQiEX6y2kL12MHGu3FeWO8twnivmZYn6vrP-onHo38m0YfR6O7O_v33_w3b2_L6tYxy8oN5Rn0HAg3vr53sP759QJfUI7HZlSb4VvKDo6f-Tcfe1PRdV0bYD18e9vKOqsPvvIOsG7uamO6WODeAc_Keq4Pj7AenjzF0Wd1qcH8O4eXFVH9dEBTd-8_oeilvTSoBD_l0tpZ1D_p_wDE0DcGb4FAAA&sig=ACiVB_xkT6KPNDqWnNwqBnmKFH7r3gugTg&htmlParentId=fletch-render-9111051456841899101&responseCallback=fletchCallback9111051456841899101"}},
+      "4": 1,
+      "6": {"1": "1758288700", "2": 88728000},
+      "7": {"1": "1796466732", "2": 621017000},
+      "12": "Nike Retail BV",
+      "13": 443,
+      "14": "nike.com"
+    },
+    {
+      "1": "AR18378488041124659201",
+      "2": "CR03964520466525192193",
+      "3": {"3": {"2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/9897288712080334575\" height=\"350\" width=\"348\">"}, "5": true},
+      "4": 1,
+      "6": {"1": "1758288938", "2": 398484000},
+      "7": {"1": "1796466657", "2": 845868000},
+      "12": "Nike Retail BV",
+      "13": 442,
+      "14": "nike.com"
+    },
+    {
+      "1": "AR18378488041124659201",
+      "2": "CR17378822755029352449",
+      "3": {"3": {"2": "<img src=\"https://tpc.googlesyndication.com/archive/simgad/5555555555555555555\" height=\"600\" width=\"160\">"}, "5": true},
+      "4": 2,
+      "6": {"1": "1758290000", "2": 12000000},
+      "7": {"1": "1796460000", "2": 9000000},
+      "12": "Nike Retail BV",
+      "13": 442,
+      "14": "nike.com"
+    }
+  ],
+  "2": "CgoAP7zmeH89KZjXEhDCESHqmWGAc5WAYxUAAAAAGgn8+GK1+Csslb4=",
+  "4": 2000,
+  "5": "3000"
+}

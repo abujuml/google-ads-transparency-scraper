@@ -1,0 +1,175 @@
+{
+  "actorSpecification": 1,
+  "name": "google-ads-transparency-scraper",
+  "version": "0.1",
+  "buildTag": "latest",
+  "title": "Google Ads Transparency Scraper - Ad Library & Creatives",
+  "description": "Scrape Google's Ads Transparency Center for any advertiser. Search by domain, brand name or advertiser ID and get every live ad creative as JSON: headline, description, images, video links, display URL, format, first/last shown dates and regions. Pure HTTP, no proxy needed - fast and cheap.",
+  "categories": [
+    "MARKETING",
+    "DEVELOPER_TOOLS",
+    "AUTOMATION"
+  ],
+  "inputSchema": {
+    "title": "Google Ads Transparency Scraper Input",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+      "searchQuery": {
+        "title": "Advertiser",
+        "type": "string",
+        "description": "Advertiser website domain (e.g. nike.com), brand name (e.g. Nike), advertiser ID (AR16735076323512287233), or a Transparency Center URL.",
+        "editor": "textfield",
+        "prefill": "nike.com"
+      },
+      "country": {
+        "title": "Country / Region",
+        "type": "string",
+        "description": "Two-letter country code (US, GB, DE, FR, AU, JP, IN, ...) or a numeric region ID. Filters ads shown in that region.",
+        "editor": "textfield",
+        "default": "US",
+        "prefill": "US"
+      },
+      "adFormat": {
+        "title": "Ad Format",
+        "type": "string",
+        "description": "Filter by creative format",
+        "editor": "select",
+        "default": "all",
+        "enum": [
+          "all",
+          "text",
+          "image",
+          "video"
+        ],
+        "enumTitles": [
+          "All formats",
+          "Text / Search ads",
+          "Image / Display ads",
+          "Video ads"
+        ]
+      },
+      "maxResults": {
+        "title": "Max Results",
+        "type": "integer",
+        "description": "Maximum number of ad creatives to return (1-10,000). 40 per page.",
+        "editor": "number",
+        "default": 200,
+        "minimum": 1,
+        "maximum": 10000
+      },
+      "allAdvertisers": {
+        "title": "All Matching Advertisers",
+        "type": "boolean",
+        "description": "When searching by brand name, scrape every matching advertiser instead of just the largest one.",
+        "editor": "checkbox",
+        "default": false,
+        "groupCaption": "Advanced"
+      },
+      "useProxy": {
+        "title": "Use Apify Proxy",
+        "type": "boolean",
+        "description": "Route requests through Apify's datacenter proxy pool (random egress IP per run). Off by default - direct connection is faster and free. Turn on if runs get rate-limited by Google.",
+        "editor": "checkbox",
+        "default": false,
+        "groupCaption": "Advanced"
+      }
+    },
+    "required": [
+      "searchQuery"
+    ]
+  },
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "fields": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Google Ads Transparency creative",
+        "type": "object",
+        "properties": {
+          "creativeId": {
+            "type": "string",
+            "title": "Creative ID"
+          },
+          "advertiserId": {
+            "type": "string",
+            "title": "Advertiser ID"
+          },
+          "advertiserName": {
+            "type": "string",
+            "title": "Advertiser"
+          },
+          "advertiserDomain": {
+            "type": "string",
+            "title": "Advertiser Domain"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "visibleUrl": {
+            "type": "string",
+            "title": "Visible URL"
+          },
+          "destinationUrl": {
+            "type": "string",
+            "title": "Destination URL"
+          },
+          "sitelinks": {
+            "type": "array",
+            "title": "Sitelinks"
+          },
+          "images": {
+            "type": "array",
+            "title": "Images"
+          },
+          "videos": {
+            "type": "array",
+            "title": "Videos"
+          },
+          "firstShown": {
+            "type": "string",
+            "title": "First Shown"
+          },
+          "lastShown": {
+            "type": "string",
+            "title": "Last Shown"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region"
+          },
+          "transparencyUrl": {
+            "type": "string",
+            "title": "Transparency Center URL"
+          }
+        }
+      },
+      "views": {
+        "overview": {
+          "title": "Ad Creatives",
+          "transformation": {
+            "fields": [
+              "advertiserName",
+              "format",
+              "headline",
+              "description",
+              "visibleUrl",
+              "firstShown",
+              "lastShown",
+              "transparencyUrl"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
