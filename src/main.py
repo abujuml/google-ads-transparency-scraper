@@ -223,24 +223,40 @@ def parse_content_js_url(url: str) -> dict:
             continue
         try:
             strings = _decode_overlay(param)
-            break
+            if strings:
+                break
         except Exception as e:  # noqa: BLE001
             out["decodeError"] = f"{key}: {str(e)[:100]}"
     if not strings:
+        # strip the heavy fields — nothing decoded, no reason to ship the URL
+        out.pop("previewUrl", None)
         return out
-    # pair known keys with following string
+    # pair known keys with following string (strip any protobuf length-prefix bytes: "\n0", "\x0al", etc.)
+    def clean(s: str) -> str:
+        return re.sub(r"^[\x00-\x1f]+[0-9A-Za-z]?", "", s).strip()
+
     for i, s in enumerate(strings):
         key = _OVERLAY_KEYS.get(s)
         if key and i + 1 < len(strings) and not _OVERLAY_KEYS.get(strings[i + 1]):
-            out[key] = strings[i + 1]
-    # sitelinks: the run of short, link-like labels immediately after additionalSearchAdData
+            out[key] = clean(strings[i + 1])
+    # "additionalSearchAdData" block: business name, then optional store addresses (local ads),
+    # then callouts / sitelinks
     if "additionalSearchAdData" in strings:
         idx = strings.index("additionalSearchAdData")
-        links = []
-        for s in strings[idx + 1:]:
-            if not _is_sitelink(s):
-                break
-            links.append(s)
+        tail = [clean(x) for x in strings[idx + 1:]]
+        # local ads carry "Street" / "Town" / "0x...:0x..." triples; the business name sits just before
+        addresses = []
+        for j in range(len(tail) - 2):
+            if tail[j + 2].startswith("0x") and not tail[j].startswith("http"):
+                addresses.append(f"{tail[j]}, {tail[j + 1]}")
+        if addresses:
+            out["storeAddresses"] = addresses
+        # sitelinks: link-like labels (skip address parts and the 0x IDs)
+        skip = set()
+        for j in range(len(tail) - 2):
+            if tail[j + 2].startswith("0x"):
+                skip.update(tail[j:j + 3])
+        links = [x for x in tail if _is_sitelink(x) and x not in skip]
         if links:
             out["sitelinks"] = links
     # images / logos — nested-message strings may carry a 1-2 byte length prefix before the URL
@@ -304,14 +320,18 @@ def parse_creative(item: dict, region_code: str | None) -> dict:
         "transparencyUrl": f"https://adstransparency.google.com/advertiser/{advertiser_id}/creative/{creative_id}?region=anywhere",
     }
     content = item.get("3") or {}
-    # Shape A: content.js preview URL (text / shopping / responsive)
+    # Shape A: content.js preview URL (text / shopping / responsive display)
     url = (content.get("1") or {}).get("4")
     if url:
-        row.update(parse_content_js_url(url))
+        parsed = parse_content_js_url(url)
+        parsed.pop("previewUrl", None)  # internal; adds bulk, no value to the user
+        row.update(parsed)
     # Shape B: inline HTML snippet (image / banner / video)
     snippet = (content.get("3") or {}).get("2")
     if snippet:
-        row.update(parse_html_snippet(snippet))
+        parsed = parse_html_snippet(snippet)
+        parsed.pop("imageHtml", None)
+        row.update(parsed)
     # destination URL if present
     dest = (content.get("1") or {}).get("1") or (content.get("1") or {}).get("2")
     if isinstance(dest, str) and dest.startswith("http"):
@@ -356,6 +376,7 @@ async def main() -> None:
 
         max_results = int(inp.get("maxResults") or 200)
         max_results = max(1, min(max_results, 10000))
+        debug_raw = bool(inp.get("debugRaw", False))
         resolve_all = bool(inp.get("allAdvertisers", False))
         use_proxy = bool(inp.get("useProxy", False))
 
@@ -408,6 +429,8 @@ async def main() -> None:
                     row = parse_creative(it, region_code)
                     if adv.get("advertiserName") and not row["advertiserName"]:
                         row["advertiserName"] = adv["advertiserName"]
+                    if debug_raw:
+                        row["_raw"] = it
                     rows.append(row)
                 await Actor.push_data(rows)
                 pushed += len(rows)

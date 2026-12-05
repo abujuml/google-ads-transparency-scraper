@@ -73,6 +73,14 @@
         "editor": "checkbox",
         "default": false,
         "groupCaption": "Advanced"
+      },
+      "debugRaw": {
+        "title": "Debug: include raw API response",
+        "type": "boolean",
+        "description": "Attach the raw Google API object under `_raw` on each row. For maintenance only - makes output much larger.",
+        "editor": "checkbox",
+        "default": false,
+        "groupCaption": "Advanced"
       }
     },
     "required": [

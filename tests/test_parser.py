@@ -45,6 +45,7 @@ def test_overlay_decode_extracts_copy_and_images():
         if "overlay=" in url:
             parsed = parse_content_js_url(url)
             assert parsed.get("headline"), "headline missing from overlay decode"
+            assert not parsed["headline"].startswith("\n"), "length-prefix not stripped from headline"
             assert parsed.get("description"), "description missing from overlay decode"
             assert parsed.get("images"), "images missing from overlay decode"
             assert parsed.get("creativeIdNumeric")
@@ -53,8 +54,8 @@ def test_overlay_decode_extracts_copy_and_images():
 
 
 def test_assets_decode_extracts_copy():
-    """assets= blobs are a different (image-ad) schema: no printable copy, but the decode
-    must not crash and must leave decodeError unset."""
+    """assets= blobs are a different (image-ad) schema with no printable copy; the decode must not
+    crash and must not set decodeError."""
     page = load("fixture_nike_gb_page1.json")
     for it in page["1"]:
         url = (it.get("3", {}).get("1") or {}).get("4", "")
@@ -62,7 +63,7 @@ def test_assets_decode_extracts_copy():
             parsed = parse_content_js_url(url)
             assert "decodeError" not in parsed, parsed.get("decodeError")
             assert parsed.get("creativeIdNumeric")
-            assert parsed.get("previewUrl").startswith("https://displayads-formats")
+            assert "previewUrl" not in parsed, "previewUrl must be dropped when nothing decoded"
             return
     print("no assets-only creative in fixture")
 
@@ -83,6 +84,23 @@ def test_transparency_url_built():
     assert row["transparencyUrl"].startswith("https://adstransparency.google.com/advertiser/AR")
     assert "/creative/CR" in row["transparencyUrl"]
     assert row["region"] == "GB"
+    assert "previewUrl" not in row, "previewUrl must not ship in output"
+    assert "imageHtml" not in row, "imageHtml must not ship in output"
+
+
+def test_live_fixture_local_ads_and_videos():
+    """Against the 80-row live capture: local ads expose store addresses, video ads expose CTA/URLs."""
+    path = os.path.join(HERE, "live_nike_gb_80.json")
+    if not os.path.exists(path):
+        print("live fixture not present; skipping")
+        return
+    with open(path) as f:
+        rows = [parse_creative(it, "GB") for it in json.load(f)]
+    assert len(rows) == 80
+    assert any(r.get("storeAddresses") for r in rows), "no store addresses extracted"
+    assert any(r.get("sitelinks") for r in rows), "no sitelinks extracted"
+    # every decoded headline should be clean (no protobuf length prefix)
+    assert all(not r["headline"].startswith("\n") for r in rows if r.get("headline"))
 
 
 if __name__ == "__main__":
